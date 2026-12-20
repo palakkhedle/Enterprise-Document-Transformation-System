@@ -8,7 +8,7 @@ Two implementations ship:
   zero credentials. It is the default so the whole pipeline (and its test suite)
   runs offline. It is intentionally not "smart"; it is predictable, which is what
   makes the graph's orchestration testable.
-* ``OpenAIEngine`` — backs the same interface with an LLM for production use.
+* ``OpenAIEngine`` — optional LLM-backed implementation requiring an API key.
 
 Both return plain data; all validation and routing live in the graph, not here.
 """
@@ -175,7 +175,7 @@ class OpenAIEngine:
         except ImportError as exc:  # pragma: no cover - only without the extra
             raise RuntimeError(
                 "OpenAI support is not installed. Install it with: "
-                "pip install 'langgraph-doc-pipeline[openai]'"
+                "pip install -e '.[openai]'"
             ) from exc
         self._model = ChatOpenAI(model=model, temperature=0)
         self.id = f"openai:{model}"

@@ -16,9 +16,9 @@
 <p>Classify, extract, validate, and summarize your documents in one workspace.</p>
 <div class="pipeline" aria-label="Processing stages"><span class="step">01 &nbsp; Classify</span><span class="arrow">→</span><span class="step">02 &nbsp; Extract</span><span class="arrow">→</span><span class="step">03 &nbsp; Validate</span><span class="arrow">→</span><span class="step">04 &nbsp; Summarize</span></div>
 <div class="grid">
-<section class="card"><div class="card-head"><h2>Source document</h2><span class="muted">UTF-8 text</span></div><div class="body">
+<section class="card"><div class="card-head"><h2>Source document</h2><span class="muted">PDF · Word · Text</span></div><div class="body">
 <label for="samples">Explore a sample</label><select id="samples"><option value="">Choose a fictional sample document…</option></select>
-<div class="upload"><strong>Upload a document</strong><p class="muted">.txt or .md · Up to 500 KB · No PDF or image support</p><input id="file" type="file" accept=".txt,.md,text/plain,text/markdown" aria-label="Upload a text document"></div>
+<div class="upload"><strong>Upload a document</strong><p class="muted">.pdf, .docx, .txt or .md · Up to 500 KB<br>Text-based PDFs only · 50-page PDF limit · No OCR or legacy .doc</p><input id="file" type="file" accept=".pdf,.docx,.txt,.md" aria-label="Upload a PDF, Word or text document"><p id="import-status" class="muted" role="status" aria-live="polite"></p></div>
 <div class="divider">OR PASTE YOUR TEXT BELOW</div>
 <label for="text">Document content</label><textarea id="text" placeholder="Paste a clinical note, lab report, discharge summary, or referral here…" maxlength="500000"></textarea>
 <div class="actions"><button class="primary" id="process">Process document →</button><button class="secondary" id="clear">Clear</button></div>
@@ -31,7 +31,7 @@
 <h3 class="section-title">Extracted fields</h3><table class="fields" aria-label="Extracted document fields"><tbody id="fields"></tbody></table>
 <h3 class="section-title">Validation</h3><div id="validation"></div>
 <h3 class="section-title">Processing trace</h3><ol class="trace" id="trace"></ol>
-<div class="result-actions"><button class="secondary" id="download">Download JSON ↓</button></div></div></section>
+<p class="notice">Export a structured processing report, not a rewritten or layout-preserved copy of the original.</p><div class="result-actions" style="gap:8px;flex-wrap:wrap"><button class="secondary" id="download-pdf">PDF report ↓</button><button class="secondary" id="download-docx">Word report ↓</button><button class="secondary" id="download">JSON ↓</button></div></div></section>
 </div><footer><span>Powered by LangGraph · Self-correcting document processing</span><span>4 document types · No API key required</span></footer>
 </main>
 <script>
@@ -43,16 +43,25 @@ fetch('/api/samples').then(r => { if (!r.ok) throw Error(); return r.json(); }).
   samples = data;
   data.forEach((sample, index) => { const option = document.createElement('option'); option.value = index; option.textContent = sample.id; $('samples').append(option); });
 }).catch(() => showError('Could not load samples. You can still paste or upload text.'));
-$('samples').onchange = () => { if ($('samples').value !== '') { $('text').value = samples[Number($('samples').value)].text; $('file').value = ''; resetResults(); showError(''); } };
+$('samples').onchange = () => { if ($('samples').value !== '') { $('text').value = samples[Number($('samples').value)].text; $('file').value = ''; $('import-status').textContent = ''; resetResults(); showError(''); } };
 $('text').oninput = resetResults;
 $('file').onchange = async () => {
   const file = $('file').files[0]; if (!file) return;
   resetResults(); showError('');
-  if (file.size > 500000 || !/\.(txt|md)$/i.test(file.name)) { showError('Choose a .txt or .md file smaller than 500 KB.'); $('file').value = ''; return; }
-  try { $('text').value = new TextDecoder('utf-8', {fatal:true}).decode(await file.arrayBuffer()); $('samples').value = ''; }
-  catch { showError('Could not read this file. Please use UTF-8 text.'); }
+  $('text').value = ''; $('samples').value = ''; $('import-status').textContent = '';
+  if (file.size > 500000 || !/\.(txt|md|pdf|docx)$/i.test(file.name)) { showError('Choose a PDF, DOCX, TXT or MD file smaller than 500 KB.'); $('file').value = ''; return; }
+  const controls = ['process','clear','text','file','samples']; controls.forEach(id => $(id).disabled = true);
+  $('import-status').textContent = 'Extracting document text…';
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = ''; for (let offset = 0; offset < bytes.length; offset += 8192) binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+    const response = await fetch('/api/import', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:file.name,data:btoa(binary)})});
+    const data = await response.json(); if (!response.ok) throw Error(data.error || 'Import failed.');
+    $('text').value = data.text; $('import-status').textContent = 'Text extracted. Review it below before processing. Formatting and images are not imported.';
+  } catch (error) { showError(error.message || 'Could not import this document.'); $('import-status').textContent = 'Import failed'; $('file').value = ''; }
+  finally { controls.forEach(id => $(id).disabled = false); }
 };
-$('clear').onclick = () => { $('text').value = ''; $('file').value = ''; $('samples').value = ''; resetResults(); showError(''); };
+$('clear').onclick = () => { $('text').value = ''; $('file').value = ''; $('samples').value = ''; $('import-status').textContent = ''; resetResults(); showError(''); };
 $('process').onclick = async () => {
   showError(''); resetResults();
   if (!$('text').value.trim()) { showError('Add document text before processing.'); return; }
@@ -78,6 +87,18 @@ $('process').onclick = async () => {
   finally { controls.forEach(id => $(id).disabled = false); $('process').textContent = 'Process document →'; $('result-card').setAttribute('aria-busy','false'); }
 };
 $('download').onclick = () => { if (!result) return; const url = URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'})); const link = document.createElement('a'); link.href = url; link.download = 'document-result.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url),1000); };
+for (const format of ['pdf','docx']) {
+  $('download-' + format).onclick = async () => {
+    if (!result) return;
+    const button = $('download-' + format); button.disabled = true; showError('');
+    try {
+      const response = await fetch('/api/export', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:result.raw_text,format})});
+      if (!response.ok) { const data = await response.json(); throw Error(data.error || 'Export failed.'); }
+      const url = URL.createObjectURL(await response.blob()); const link = document.createElement('a'); link.href = url; link.download = 'document-report.' + format; link.click(); setTimeout(() => URL.revokeObjectURL(url),1000);
+    } catch (error) { showError(error.message || 'Could not export the report.'); }
+    finally { button.disabled = false; }
+  };
+}
 </script>
 </body>
 </html>

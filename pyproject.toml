@@ -6,24 +6,13 @@ build-backend = "hatchling.build"
 name = "langgraph-doc-pipeline"
 # Single-sourced from docpipeline.__version__ so the two cannot drift apart.
 dynamic = ["version"]
-description ="A multi-agent document-processing pipeline built on LangGraph: classify, extract, validate, and summarize unstructured documents through a stateful agent graph with a self-correcting retry loop."
-readme = "README.md"
-license = { text = "MIT" }
-authors = [{ name = "Varun Kammadanam", email = "kammadanamsaivarun@gmail.com" }]
 requires-python = ">=3.10"
-keywords = ["langgraph", "agents", "multi-agent", "document-intelligence", "llm", "orchestration"]
-classifiers = [
-    "Development Status :: 4 - Beta",
-    "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
-    "Topic :: Scientific/Engineering :: Artificial Intelligence",
-]
 dependencies = [
     "langgraph>=0.2",
     "typing-extensions>=4.8",
+    "pypdf==6.4.2",
+    "python-docx==1.2.0",
+    "reportlab==4.4.5",
 ]
 
 [project.optional-dependencies]
@@ -32,10 +21,6 @@ dev = [
     "pytest>=8.0",
     "ruff>=0.4",
 ]
-
-[project.urls]
-Homepage = "https://github.com/saivarun161/langgraph-doc-pipeline"
-Issues = "https://github.com/saivarun161/langgraph-doc-pipeline/issues"
 
 [project.scripts]
 docpipeline = "docpipeline.cli:main"

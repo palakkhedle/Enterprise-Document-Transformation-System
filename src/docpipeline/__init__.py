@@ -1,13 +1,6 @@
-"""langgraph-doc-pipeline — a multi-agent document-processing pipeline on LangGraph.
+"""Document classification, extraction, validation and summarization with LangGraph.
 
-An unstructured document flows through a stateful agent graph: it is classified,
-its fields are extracted, the extraction is validated against per-type rules, and
-a summary is produced. When validation fails, the graph loops back for a second,
-more lenient extraction pass before giving up and flagging the document for review.
-
-The reasoning is done by a pluggable engine: a deterministic, dependency-free
-rule-based engine (the default, so everything runs with no API key) or an
-OpenAI-backed engine for production.
+Uses an offline rule-based engine by default, with an optional OpenAI engine.
 """
 
 from .batch import (

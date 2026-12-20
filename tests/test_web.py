@@ -1,3 +1,4 @@
+import base64
 import json
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
@@ -78,6 +79,42 @@ def test_bad_requests(client, body, headers, status):
     client.request("POST", "/api/process", body, headers)
     response = client.getresponse()
     assert response.status == status
+    assert "error" in json.loads(response.read())
+
+
+@pytest.mark.parametrize("output_format", ["pdf", "docx"])
+def test_export_endpoint(client, output_format):
+    payload = {"text": load_samples()[0]["text"], "format": output_format}
+    client.request("POST", "/api/export", json.dumps(payload), {"Content-Type": "application/json"})
+    response = client.getresponse()
+    assert response.status == 200
+    assert f"document-report.{output_format}" in response.getheader("Content-Disposition")
+    assert response.read().startswith(b"%PDF" if output_format == "pdf" else b"PK")
+
+
+def test_import_endpoint(client):
+    content = base64.b64encode(b"Patient Name: Demo").decode()
+    client.request(
+        "POST", "/api/import", json.dumps({"filename": "test.txt", "data": content}),
+        {"Content-Type": "application/json"},
+    )
+    response = client.getresponse()
+    assert response.status == 200
+    assert json.loads(response.read())["text"] == "Patient Name: Demo"
+
+
+@pytest.mark.parametrize("path,payload", [
+    ("/api/import", {"filename": "test.pdf", "data": "bad base64"}),
+    ("/api/import", {"filename": "test.doc", "data": "eA=="}),
+    ("/api/import", {}),
+    ("/api/import", []),
+    ("/api/export", {"text": "test", "format": "html"}),
+    ("/api/export", {"text": "", "format": "pdf"}),
+])
+def test_invalid_file_requests(client, path, payload):
+    client.request("POST", path, json.dumps(payload), {"Content-Type": "application/json"})
+    response = client.getresponse()
+    assert response.status == 400
     assert "error" in json.loads(response.read())
 
 

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from urllib.parse import urlsplit
 
+from .documents import extract_text, generate_report
 from .graph import run_document
 from .samples import load_samples
 
@@ -27,8 +30,10 @@ class DocumentHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
 
-    def respond(self, status: int, body: bytes, content_type: str):
+    def respond(self, status: int, body: bytes, content_type: str, filename: str | None = None):
         self.send_response(status)
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
@@ -59,7 +64,7 @@ class DocumentHandler(BaseHTTPRequestHandler):
             self.respond_json(404, {"error": "Not found."})
 
     def do_POST(self):
-        if self.path != "/api/process":
+        if self.path not in {"/api/process", "/api/import", "/api/export"}:
             self.respond_json(404, {"error": "Not found."})
             return
         origin = self.headers.get("Origin")
@@ -75,11 +80,28 @@ class DocumentHandler(BaseHTTPRequestHandler):
                 self.respond_json(413, {"error": "Request must be between 1 byte and 1 MB."})
                 return
             payload = json.loads(self.rfile.read(length))
+            if not isinstance(payload, dict):
+                raise ValueError("Expected a JSON object.")
+            if self.path == "/api/import":
+                name, encoded = payload.get("filename"), payload.get("data")
+                if not isinstance(name, str) or not isinstance(encoded, str):
+                    raise ValueError("Supply a filename and base64 file content.")
+                try:
+                    content = base64.b64decode(encoded, validate=True)
+                except (binascii.Error, ValueError) as error:
+                    raise ValueError("Invalid file encoding.") from error
+                self.respond_json(200, {"text": extract_text(name, content)})
+                return
+            if self.path == "/api/export":
+                output_format = payload.get("format")
+                if output_format not in ("pdf", "docx"):
+                    raise ValueError("Choose pdf or docx for report export.")
+                body, mime = generate_report(process_document(payload), output_format)
+                self.respond(200, body, mime, f"document-report.{output_format}")
+                return
             result = process_document(payload)
-        except (ValueError, UnicodeDecodeError):
-            self.respond_json(
-                400, {"error": "Invalid input. Provide non-empty UTF-8 document text."}
-            )
+        except (ValueError, UnicodeDecodeError) as error:
+            self.respond_json(400, {"error": str(error)})
             return
         except Exception:
             self.respond_json(500, {"error": "Processing failed. Please try again."})
