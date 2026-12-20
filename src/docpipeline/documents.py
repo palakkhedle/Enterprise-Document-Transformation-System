@@ -121,20 +121,41 @@ def generate_report(result: dict, output_format: str) -> tuple[bytes, str]:
         document.save(output)
         return output.getvalue(), DOCX_MIME
     if output_format == "pdf":
-        styles = getSampleStyleSheet()
-        for style in styles.byName.values():
-            style.fontName = "ReportVera"
-        story = []
-        for text, style in sections:
-            if any(
-                ord(char) not in REPORT_FONT.face.charToGlyph for char in text if not char.isspace()
-            ):
-                raise ValueError(
-                    "PDF font does not support some characters. Download Word instead."
-                )
-            story.extend(
-                [Paragraph(escape(text).replace("\n", "<br/>"), styles[style]), Spacer(1, 8)]
-            )
-        SimpleDocTemplate(output, title="Document Processing Report").build(story)
-        return output.getvalue(), "application/pdf"
+        return render_pdf(sections, "Document Processing Report"), "application/pdf"
     raise ValueError("Choose pdf or docx for report export.")
+
+
+def render_pdf(sections: list[tuple[str, str]], title: str) -> bytes:
+    output = BytesIO()
+    styles = getSampleStyleSheet()
+    for style in styles.byName.values():
+        style.fontName = "ReportVera"
+    story = []
+    for text, style in sections:
+        if any(
+            ord(char) not in REPORT_FONT.face.charToGlyph for char in text if not char.isspace()
+        ):
+            raise ValueError("PDF font does not support some characters. Download Word instead.")
+        story.extend([Paragraph(escape(text).replace("\n", "<br/>"), styles[style]), Spacer(1, 8)])
+    SimpleDocTemplate(output, title=title).build(story)
+    return output.getvalue()
+
+
+def generate_document(text: str, output_format: str) -> tuple[bytes, str]:
+    if not text.strip():
+        raise ValueError("Cannot export an empty document.")
+    if output_format in ("txt", "md"):
+        return text.encode("utf-8"), "text/plain; charset=utf-8"
+    paragraphs = text.splitlines()
+    if output_format == "docx":
+        document = Document()
+        for paragraph in paragraphs:
+            document.add_paragraph(paragraph)
+        output = BytesIO()
+        document.save(output)
+        return output.getvalue(), DOCX_MIME
+    if output_format == "pdf":
+        return render_pdf(
+            [(paragraph or " ", "Normal") for paragraph in paragraphs], "Transformed Document"
+        ), "application/pdf"
+    raise ValueError("Supported output formats: pdf, docx, txt and md.")

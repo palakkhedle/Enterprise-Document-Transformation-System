@@ -5,7 +5,7 @@ import pytest
 from docx import Document
 from pypdf import PdfReader
 
-from docpipeline.documents import extract_text, generate_report
+from docpipeline.documents import extract_text, generate_document, generate_report
 from docpipeline.graph import run_document
 from docpipeline.samples import load_samples
 
@@ -13,6 +13,16 @@ from docpipeline.samples import load_samples
 @pytest.fixture
 def result():
     return run_document(load_samples()[0]["text"])
+
+
+@pytest.mark.parametrize("output_format", ["pdf", "docx", "txt", "md"])
+def test_generated_document_is_content_not_a_report(output_format):
+    data, _ = generate_document(
+        "Updated policy\nUse the employee portal within 30 days.", output_format
+    )
+    text = extract_text("updated." + output_format, data)
+    assert "employee portal" in text
+    assert "Document Processing Report" not in text
 
 
 def test_docx_paragraphs_and_tables():

@@ -9,6 +9,8 @@ build/
 
 # Env / secrets
 .env
+.env.*
+.local-data/
 
 # Tooling caches
 .pytest_cache/
